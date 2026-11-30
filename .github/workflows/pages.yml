@@ -1,0 +1,38 @@
+name: Holler Cable website
+on:
+  push:
+    paths: [ "*.zip" ]                 # every time you upload a new zip
+  workflow_run:
+    workflows: [ "Daily TV listings", "Ultimate catalog" ] # after listings and catalog updates
+    types: [ completed ]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.dep.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Unpack project
+        run: for z in *.zip; do [ -f "$z" ] && unzip -oq "$z" -d unpacked; done
+      - name: Build the site
+        run: |
+          dir=$(dirname "$(find unpacked -name settings.gradle | head -1)")
+          mkdir -p site
+          cp "$dir/app/src/main/assets/index.html" site/index.html
+          [ -f "$dir/web/guide.html" ] && cp "$dir/web/guide.html" site/guide.html || true
+          [ -f guide.json ] && cp guide.json site/guide.json || true
+          [ -f availability.json ] && cp availability.json site/availability.json || true
+          [ -f "$dir/web/ultimate.html" ] && cp "$dir/web/ultimate.html" site/ultimate.html || true
+          [ -f ultimate.json ] && cp ultimate.json site/ultimate.json || true
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: dep
+        uses: actions/deploy-pages@v4
